@@ -246,6 +246,16 @@ if uploaded_image is not None:
         caption="Homework photo",
         use_container_width=True
     )
+    
+# GEMINI API KEY SETTINGS
+with st.expander("🔑 Configure Gemini API Key"):
+    st.text_input(
+        "Enter your Gemini API Key",
+        type="password",
+        key="user_api_key",
+        placeholder="Enter your Gemini API key",
+        help="Required only for AI answers. Your key is not displayed."
+    )
 
 
 # ASK AI
