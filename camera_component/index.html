@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+}
+video {
+    width: 100%;
+    border-radius: 12px;
+    background: #111;
+    margin-bottom: 6px;
+}
+button {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    background: #7856c9;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+#capture { background: #16a34a; }
+#video, #capture { display: none; }
+#statusText {
+    text-align: center;
+    font-size: 13px;
+    margin: 4px 0 0 0;
+    color: #493477;
+}
+</style>
+</head>
+<body>
+
+<button id="start">📷 Take Photo</button>
+<video id="video" autoplay playsinline muted></video>
+<button id="capture">📸 Capture Photo</button>
+<p id="statusText"></p>
+
+<script>
+const video = document.getElementById("video");
+const startBtn = document.getElementById("start");
+const captureBtn = document.getElementById("capture");
+const statusEl = document.getElementById("statusText");
+
+let stream = null;
+
+// Streamlit messaging (isStreamlitMessage is required)
+function send(type, data) {
+    window.parent.postMessage(
+        Object.assign({ isStreamlitMessage: true, type: type }, data),
+        "*"
+    );
+}
+
+function setHeight(h) {
+    send("streamlit:setFrameHeight", { height: h });
+}
+
+function fitHeight() {
+    setTimeout(function () {
+        setHeight(document.documentElement.scrollHeight + 8);
+    }, 150);
+}
+
+function stopCamera() {
+    if (stream) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        stream = null;
+    }
+}
+
+startBtn.onclick = async function () {
+    try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            statusEl.innerText = "Camera is unavailable (HTTPS is required).";
+            fitHeight();
+            return;
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+            audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        video.style.display = "block";
+        captureBtn.style.display = "block";
+        startBtn.style.display = "none";
+        statusEl.innerText = "";
+        fitHeight();
+    } catch (error) {
+        statusEl.innerText = "Camera permission denied or unavailable.";
+        console.error(error);
+        fitHeight();
+    }
+};
+
+captureBtn.onclick = function () {
+    // Shrink big phone photos so they upload fast
+    var maxW = 1280;
+    var scale = Math.min(1, maxW / video.videoWidth);
+
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    var imageData = canvas.toDataURL("image/jpeg", 0.85);
+
+    send("streamlit:setComponentValue", {
+        value: imageData,
+        dataType: "json"
+    });
+
+    stopCamera();
+
+    video.style.display = "none";
+    captureBtn.style.display = "none";
+    startBtn.style.display = "block";
+    startBtn.innerText = "🔄 Retake Photo";
+    statusEl.innerText = "Photo captured!";
+    fitHeight();
+};
+
+send("streamlit:componentReady", { apiVersion: 1 });
+setHeight(70);
+</script>
+</body>
+</html>

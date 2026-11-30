@@ -1,69 +1,67 @@
+import asyncio
+import tempfile
+import os
+import streamlit as st
+import edge_tts
 
 from streamlit_mic_recorder import speech_to_text
-import streamlit.components.v1 as components
-import json
 
-def capture_voice_question():
+
+def capture_voice_question(language="en-IN"):
     return speech_to_text(
-        language="en",
+        language=language,                      # "en-IN" or "te-IN"
         start_prompt="🎤 Start Speaking",
         stop_prompt="⏹️ Stop Recording",
         just_once=True,
-        key="voice_question"
+        key=f"voice_question_{language}"        # separate mic per language
+    )
+    
+
+
+async def generate_speech(text, voice):
+    communicate = edge_tts.Communicate(
+        text=text,
+        voice=voice,
+        rate="-10%"
     )
 
-def speak_text(text, language="en-US"):
-    safe_text = json.dumps(text)
+    with tempfile.NamedTemporaryFile(
+        suffix=".mp3",
+        delete=False
+    ) as audio_file:
+        audio_path = audio_file.name
 
-    components.html(
-        f"""
-        <div>
-            <button onclick="speakAnswer()">🔊 Listen</button>
-            <p id="voiceStatus" style="font-size:13px;"></p>
-        </div>
+    try:
+        await communicate.save(audio_path)
 
-        <script>
-        const answer = {safe_text};
-        const language = "{language}";
+        with open(audio_path, "rb") as file:
+            audio_bytes = file.read()
 
-        function speakAnswer() {{
-            window.speechSynthesis.cancel();
+        return audio_bytes
 
-            const voices = window.speechSynthesis.getVoices();
+    finally:
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
 
-            let selectedVoice = voices.find(
-                voice => voice.lang.toLowerCase() === language.toLowerCase()
-            );
 
-            if (!selectedVoice && language === "te-IN") {{
-                selectedVoice = voices.find(
-                    voice => voice.lang.toLowerCase().startsWith("te")
-                );
-            }}
+def speak_text(answer, language="te-IN"):
+    if not answer or not answer.strip():
+        return
 
-            if (language === "te-IN" && !selectedVoice) {{
-                document.getElementById("voiceStatus").innerText =
-                    "Telugu voice is not available on this device. Please read the Telugu text.";
-                return;
-            }}
+    if language.startswith("te"):
+        voice = "te-IN-ShrutiNeural"
+    else:
+        voice = "en-IN-NeerjaNeural"
 
-            const speech = new SpeechSynthesisUtterance(answer);
-            speech.lang = language;
-            speech.rate = 0.85;
+    try:
+        audio_bytes = asyncio.run(
+            generate_speech(answer, voice)
+        )
 
-            if (selectedVoice) {{
-                speech.voice = selectedVoice;
-            }}
+        st.audio(
+            audio_bytes,
+            format="audio/mp3"
+        )
 
-            speech.onend = () => {{
-                document.getElementById("voiceStatus").innerText = "Finished.";
-            }};
-
-            window.speechSynthesis.speak(speech);
-        }}
-
-        window.speechSynthesis.onvoiceschanged = () => {{}};
-        </script>
-        """,
-        height=85
-    )
+    except Exception as error:
+        st.error(f"Voice generation failed: {error}")

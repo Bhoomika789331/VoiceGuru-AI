@@ -3,3 +3,4 @@ streamlit-mic-recorder
 google-genai
 python-dotenv
 Pillow
+edge-tts
